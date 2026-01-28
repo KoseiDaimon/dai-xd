@@ -933,17 +933,17 @@ function updatePanelContent() {
           currentSelection.items = [targetNode];
         }
 
-        // globalBounds を使って明示的に座標指定
+        // 現在のズームレベルを保存
+        const currentZoom = viewport.zoomFactor;
+
+        // globalBounds を使ってスクロール
         const bounds = targetNode.globalBounds;
         if (bounds) {
-          // zoomToRect でノードを中央に表示（パディング付きで）
-          const padding = 100;
-          viewport.zoomToRect(
-            bounds.x - padding,
-            bounds.y - padding,
-            bounds.width + padding * 2,
-            bounds.height + padding * 2
-          );
+          // zoomToRect で移動
+          viewport.zoomToRect(bounds.x, bounds.y, bounds.width, bounds.height);
+
+          // 元のズームレベルに戻す
+          viewport.zoomFactor = currentZoom;
         }
       });
     });
