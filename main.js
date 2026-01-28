@@ -1,5 +1,278 @@
-const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient } = require("scenegraph");
+const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient, selection } = require("scenegraph");
 const clipboard = require("clipboard");
+
+/**
+ * ドキュメント内のすべてのテキストノードを再帰的に取得
+ */
+function getAllTextNodes(node, textNodes = []) {
+  if (node instanceof Text) {
+    textNodes.push(node);
+  }
+  if (node.children) {
+    node.children.forEach(child => getAllTextNodes(child, textNodes));
+  }
+  return textNodes;
+}
+
+/**
+ * フォント使用状況を収集
+ */
+function collectFontUsage(documentRoot) {
+  const textNodes = getAllTextNodes(documentRoot);
+  const fontUsage = new Map(); // fontFamily -> [{node, text}]
+
+  textNodes.forEach(node => {
+    const styleRanges = node.styleRanges;
+
+    if (styleRanges && styleRanges.length > 0) {
+      // styleRangesがある場合はそこからフォント情報を取得
+      let charIndex = 0;
+      styleRanges.forEach(range => {
+        const rangeText = node.text.substring(charIndex, charIndex + range.length);
+        charIndex += range.length;
+
+        const fontFamily = range.fontFamily || node.fontFamily;
+        if (fontFamily) {
+          if (!fontUsage.has(fontFamily)) {
+            fontUsage.set(fontFamily, []);
+          }
+          fontUsage.get(fontFamily).push({
+            node: node,
+            text: rangeText.substring(0, 30) + (rangeText.length > 30 ? "..." : ""),
+            fullText: node.text
+          });
+        }
+      });
+    } else {
+      // 単一スタイルの場合
+      const fontFamily = node.fontFamily;
+      if (fontFamily) {
+        if (!fontUsage.has(fontFamily)) {
+          fontUsage.set(fontFamily, []);
+        }
+        const text = node.text;
+        fontUsage.get(fontFamily).push({
+          node: node,
+          text: text.substring(0, 30) + (text.length > 30 ? "..." : ""),
+          fullText: text
+        });
+      }
+    }
+  });
+
+  return fontUsage;
+}
+
+/**
+ * フォント一覧ダイアログを表示
+ */
+async function showFontListDialog(fontUsage, sel) {
+  const dialog = document.createElement("dialog");
+
+  // フォントリストをソート（使用箇所数の多い順）
+  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].length - a[1].length);
+
+  let fontListHTML = sortedFonts.map(([fontFamily, items], index) => {
+    return `<div class="font-item" data-font-index="${index}">
+      <span class="font-name">${fontFamily}</span>
+      <span class="font-count">(${items.length}箇所)</span>
+    </div>`;
+  }).join("");
+
+  dialog.innerHTML = `
+    <style>
+      .font-dialog {
+        padding: 20px;
+        background: #2d2d2d;
+        color: white;
+        border-radius: 8px;
+        border: none;
+        min-width: 400px;
+        max-width: 600px;
+        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .dialog-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #444;
+      }
+      .dialog-title {
+        font-size: 16px;
+        font-weight: bold;
+        color: #4CAF50;
+      }
+      .close-btn {
+        background: none;
+        border: none;
+        color: #888;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px 8px;
+      }
+      .close-btn:hover {
+        color: white;
+      }
+      .font-list {
+        overflow-y: auto;
+        max-height: 300px;
+      }
+      .font-item {
+        padding: 10px 12px;
+        cursor: pointer;
+        border-radius: 4px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .font-item:hover {
+        background: #3d3d3d;
+      }
+      .font-name {
+        font-family: monospace;
+        font-size: 13px;
+      }
+      .font-count {
+        color: #888;
+        font-size: 12px;
+      }
+      .detail-view {
+        display: none;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid #444;
+      }
+      .detail-view.active {
+        display: block;
+      }
+      .detail-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .detail-title {
+        font-size: 14px;
+        font-weight: bold;
+        color: #64B5F6;
+      }
+      .back-btn {
+        background: #444;
+        border: none;
+        color: white;
+        padding: 6px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .back-btn:hover {
+        background: #555;
+      }
+      .text-list {
+        max-height: 200px;
+        overflow-y: auto;
+      }
+      .text-item {
+        padding: 8px 12px;
+        background: #1e1e1e;
+        border-radius: 4px;
+        margin-bottom: 6px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .text-item:hover {
+        background: #333;
+      }
+      .text-preview {
+        color: #aaa;
+        font-family: monospace;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .total-info {
+        color: #888;
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
+    </style>
+    <div class="font-dialog">
+      <div class="dialog-header">
+        <span class="dialog-title">使用フォント一覧</span>
+        <button class="close-btn" id="closeBtn">×</button>
+      </div>
+      <div class="total-info">${sortedFonts.length}種類のフォント、${Array.from(fontUsage.values()).reduce((sum, arr) => sum + arr.length, 0)}箇所</div>
+      <div class="font-list" id="fontList">
+        ${fontListHTML}
+      </div>
+      <div class="detail-view" id="detailView">
+        <div class="detail-header">
+          <span class="detail-title" id="detailTitle"></span>
+          <button class="back-btn" id="backBtn">← 戻る</button>
+        </div>
+        <div class="text-list" id="textList"></div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const fontList = dialog.querySelector("#fontList");
+  const detailView = dialog.querySelector("#detailView");
+  const detailTitle = dialog.querySelector("#detailTitle");
+  const textList = dialog.querySelector("#textList");
+  const backBtn = dialog.querySelector("#backBtn");
+  const closeBtn = dialog.querySelector("#closeBtn");
+
+  // フォント項目クリック時の処理
+  fontList.querySelectorAll(".font-item").forEach(item => {
+    item.addEventListener("click", () => {
+      const fontIndex = parseInt(item.dataset.fontIndex);
+      const [fontFamily, items] = sortedFonts[fontIndex];
+
+      detailTitle.textContent = `${fontFamily} (${items.length}箇所)`;
+
+      textList.innerHTML = items.map((data, idx) => {
+        return `<div class="text-item" data-font-index="${fontIndex}" data-item-index="${idx}">
+          <div class="text-preview">"${data.text}"</div>
+        </div>`;
+      }).join("");
+
+      // テキスト項目クリック時にオブジェクトを選択
+      textList.querySelectorAll(".text-item").forEach(textItem => {
+        textItem.addEventListener("click", () => {
+          const fIdx = parseInt(textItem.dataset.fontIndex);
+          const iIdx = parseInt(textItem.dataset.itemIndex);
+          const targetNode = sortedFonts[fIdx][1][iIdx].node;
+
+          // 選択を変更
+          sel.items = [targetNode];
+        });
+      });
+
+      fontList.style.display = "none";
+      detailView.classList.add("active");
+    });
+  });
+
+  // 戻るボタン
+  backBtn.addEventListener("click", () => {
+    fontList.style.display = "block";
+    detailView.classList.remove("active");
+  });
+
+  // 閉じるボタン
+  closeBtn.addEventListener("click", () => {
+    dialog.close();
+    dialog.remove();
+  });
+
+  dialog.showModal();
+}
 
 /**
  * トースト風ダイアログを表示（自動で閉じる）
@@ -450,8 +723,23 @@ function copyFontStyle(selection) {
   showToast(`${nodeType}のスタイルをコピーしました`, cssText);
 }
 
+/**
+ * フォント一覧を表示するコマンド
+ */
+function showFontList(sel, documentRoot) {
+  const fontUsage = collectFontUsage(documentRoot);
+
+  if (fontUsage.size === 0) {
+    showToast("フォントが見つかりません", "ドキュメント内にテキストがありません");
+    return;
+  }
+
+  showFontListDialog(fontUsage, sel);
+}
+
 module.exports = {
   commands: {
-    copyFontStyle: copyFontStyle
+    copyFontStyle: copyFontStyle,
+    showFontList: showFontList
   }
 };
