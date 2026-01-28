@@ -927,13 +927,17 @@ function updatePanelContent() {
       const itemIndex = parseInt(textItem.dataset.itemIndex);
       const targetNode = sortedFonts[fontIndex][1][itemIndex].node;
 
-      // editDocument内で選択とスクロールを実行
+      // 選択を変更
       application.editDocument({ editLabel: "Select text" }, () => {
         if (currentSelection) {
           currentSelection.items = [targetNode];
         }
-        viewport.scrollIntoView(targetNode);
       });
+
+      // スクロールは editDocument の外で実行
+      setTimeout(() => {
+        viewport.scrollIntoView(targetNode);
+      }, 50);
     });
   });
 }
