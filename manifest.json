@@ -1,6 +1,6 @@
 {
   "id": "font-style-copy",
-  "name": "Font Style Copy",
+  "name": "dai-xd",
   "version": "1.0.0",
   "description": "テキストオブジェクトのスタイル情報をCSS形式でクリップボードにコピー",
   "icons": [
@@ -21,9 +21,13 @@
   },
   "uiEntryPoints": [
     {
-      "type": "panel",
-      "label": "Font Style Copy",
-      "panelId": "fontStyleCopyPanel"
+      "type": "menu",
+      "label": "Copy Font Style",
+      "commandId": "copyFontStyle",
+      "shortcut": {
+        "mac": "Cmd+Shift+C",
+        "win": "Ctrl+Shift+C"
+      }
     }
   ]
 }

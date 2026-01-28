@@ -2,6 +2,54 @@ const { Text } = require("scenegraph");
 const clipboard = require("clipboard");
 
 /**
+ * トースト風ダイアログを表示（自動で閉じる）
+ */
+async function showToast(title, content) {
+  const dialog = document.createElement("dialog");
+  const hasContent = content && content.length > 0;
+
+  dialog.innerHTML = `
+    <style>
+      .toast {
+        padding: 16px 20px;
+        background: #323232;
+        color: white;
+        border-radius: 6px;
+        font-size: 13px;
+        border: none;
+        max-width: 400px;
+      }
+      .toast-title {
+        font-weight: bold;
+        margin-bottom: ${hasContent ? '12px' : '0'};
+        color: #4CAF50;
+      }
+      .toast-content {
+        font-family: monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+        background: #1e1e1e;
+        padding: 10px;
+        border-radius: 4px;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+    </style>
+    <div class="toast">
+      <div class="toast-title">${title}</div>
+      ${hasContent ? `<div class="toast-content">${content}</div>` : ''}
+    </div>
+  `;
+  document.body.appendChild(dialog);
+  dialog.showModal();
+
+  setTimeout(() => {
+    dialog.close();
+    dialog.remove();
+  }, 1500);
+}
+
+/**
  * RGBカラーをHEX形式に変換
  */
 function rgbToHex(r, g, b) {
@@ -116,120 +164,31 @@ function getTextStyleCSS(textNode) {
 }
 
 /**
- * 選択されたテキストノードを取得
+ * メインコマンド: フォントスタイルをコピー
  */
-function getSelectedTextNode(selection) {
+function copyFontStyle(selection) {
+  // 選択チェック
   if (!selection || selection.items.length === 0) {
-    return { error: "テキストを選択してください" };
+    showToast("テキストを選択してください", "");
+    return;
   }
 
   // 先頭の選択アイテムを取得
   const firstItem = selection.items[0];
 
   if (!(firstItem instanceof Text)) {
-    return { error: "テキストオブジェクトを選択してください" };
+    showToast("テキストオブジェクトを選択してください", "");
+    return;
   }
 
-  return { textNode: firstItem };
-}
-
-/**
- * パネルUI作成
- */
-function create() {
-  const panel = document.createElement("div");
-  panel.innerHTML = `
-    <style>
-      .container {
-        padding: 12px;
-      }
-      .copy-btn {
-        width: 100%;
-        padding: 10px;
-        background-color: #0D66D0;
-        color: white;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 14px;
-      }
-      .copy-btn:hover {
-        background-color: #0956B5;
-      }
-      .message {
-        margin-top: 10px;
-        padding: 8px;
-        border-radius: 4px;
-        font-size: 12px;
-        display: none;
-      }
-      .message.success {
-        background-color: #E6F4EA;
-        color: #1E7E34;
-        display: block;
-      }
-      .message.error {
-        background-color: #FCE8E6;
-        color: #D93025;
-        display: block;
-      }
-      .description {
-        font-size: 11px;
-        color: #707070;
-        margin-bottom: 12px;
-      }
-    </style>
-    <div class="container">
-      <p class="description">テキストを選択してボタンを押すと、スタイル情報をCSS形式でコピーします。</p>
-      <button class="copy-btn" id="copyBtn">Copy Font Style</button>
-      <div class="message" id="message"></div>
-    </div>
-  `;
-
-  return panel;
-}
-
-/**
- * パネル表示時の処理
- */
-function show(event) {
-  const panel = event.node;
-  const copyBtn = panel.querySelector("#copyBtn");
-  const messageDiv = panel.querySelector("#message");
-
-  function showMessage(text, type) {
-    messageDiv.textContent = text;
-    messageDiv.className = `message ${type}`;
-
-    // 3秒後にメッセージを非表示
-    setTimeout(() => {
-      messageDiv.className = "message";
-    }, 3000);
-  }
-
-  copyBtn.addEventListener("click", () => {
-    const { editDocument } = require("application");
-
-    editDocument({ editLabel: "Copy Font Style" }, (selection) => {
-      const result = getSelectedTextNode(selection);
-
-      if (result.error) {
-        showMessage(result.error, "error");
-        return;
-      }
-
-      const cssText = getTextStyleCSS(result.textNode);
-      clipboard.copyText(cssText);
-      showMessage("コピーしました！", "success");
-    });
-  });
+  // CSS形式に変換してクリップボードにコピー
+  const cssText = getTextStyleCSS(firstItem);
+  clipboard.copyText(cssText);
+  showToast("コピーしました", cssText);
 }
 
 module.exports = {
-  panels: {
-    fontStyleCopyPanel: {
-      show,
-      create
-    }
+  commands: {
+    copyFontStyle: copyFontStyle
   }
 };

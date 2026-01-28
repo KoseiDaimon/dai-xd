@@ -1,4 +1,4 @@
-# Font Style Copy
+# dai-xd
 
 Adobe XD プラグイン - テキストのスタイル情報を CSS 形式でコピー
 
@@ -35,37 +35,46 @@ text-shadow: 2px 4px 6px rgba(0, 0, 0, 0.5);
 
 ## インストール
 
-### 1. アイコン画像を準備（任意）
+### 1. 開発フォルダを開く
 
-`icons/` フォルダに PNG 画像を配置:
+1. Adobe XD を起動
+2. メニュー: **プラグイン** → **開発版** → **開発フォルダーを表示**
+3. エクスプローラー（Finder）が開く
+
+### 2. プラグインをコピー
+
+開いたフォルダに `dai-xd` フォルダを **丸ごと** コピー
+
+```
+develop/
+└── dai-xd/           ← フォルダごとコピー
+    ├── manifest.json
+    ├── main.js
+    └── README.md
+```
+
+**注意:** ファイルだけをコピーしないでください。`dai-xd` フォルダごとコピーしてください。
+
+### 3. XD を再起動
+
+プラグインが読み込まれます。
+
+### アイコン画像（任意）
+
+`icons/` フォルダに PNG 画像を配置するとアイコンが表示されます:
 
 - `icon@1x.png` (48 × 48 px)
 - `icon@2x.png` (96 × 96 px)
 
-### 2. プラグインフォルダにコピー
-
-**Mac:**
-```
-~/Library/Application Support/Adobe/Adobe XD/develop/
-```
-
-**Windows:**
-```
-%APPDATA%\Adobe\Adobe XD\develop\
-```
-
-`develop` フォルダがない場合は作成してください。
-
-### 3. XD で有効化
-
-1. Adobe XD を起動（または再起動）
-2. メニュー: **プラグイン** → **開発版** → **Font Style Copy**
+※ アイコンがなくても動作します
 
 ## 使い方
 
 1. テキストオブジェクトを選択
-2. パネルの「Copy Font Style」ボタンをクリック
+2. **Ctrl + Shift + C**（Mac: Cmd + Shift + C）
 3. CSS がクリップボードにコピーされる
+
+またはメニュー: **プラグイン** → **dai-xd** → **Copy Font Style**
 
 ## 仕様
 
