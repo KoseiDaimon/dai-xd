@@ -927,17 +927,25 @@ function updatePanelContent() {
       const itemIndex = parseInt(textItem.dataset.itemIndex);
       const targetNode = sortedFonts[fontIndex][1][itemIndex].node;
 
-      // 選択を変更
+      // 選択とスクロールを editDocument 内で実行
       application.editDocument({ editLabel: "Select text" }, () => {
         if (currentSelection) {
           currentSelection.items = [targetNode];
         }
-      });
 
-      // スクロールは editDocument の外で実行
-      setTimeout(() => {
-        viewport.scrollIntoView(targetNode);
-      }, 50);
+        // globalBounds を使って明示的に座標指定
+        const bounds = targetNode.globalBounds;
+        if (bounds) {
+          // zoomToRect でノードを中央に表示（パディング付きで）
+          const padding = 100;
+          viewport.zoomToRect(
+            bounds.x - padding,
+            bounds.y - padding,
+            bounds.width + padding * 2,
+            bounds.height + padding * 2
+          );
+        }
+      });
     });
   });
 }
