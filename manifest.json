@@ -30,13 +30,9 @@
       }
     },
     {
-      "type": "menu",
-      "label": "Show Font List",
-      "commandId": "showFontList",
-      "shortcut": {
-        "mac": "Cmd+Shift+F",
-        "win": "Ctrl+Shift+F"
-      }
+      "type": "panel",
+      "label": "Font List",
+      "panelId": "fontListPanel"
     }
   ]
 }

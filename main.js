@@ -1,5 +1,7 @@
 const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient, selection } = require("scenegraph");
 const clipboard = require("clipboard");
+const viewport = require("viewport");
+const application = require("application");
 
 /**
  * ドキュメント内のすべてのテキストノードを再帰的に取得
@@ -242,7 +244,7 @@ async function showFontListDialog(fontUsage, sel) {
         </div>`;
       }).join("");
 
-      // テキスト項目クリック時にオブジェクトを選択
+      // テキスト項目クリック時にオブジェクトを選択してフォーカス
       textList.querySelectorAll(".text-item").forEach(textItem => {
         textItem.addEventListener("click", () => {
           const fIdx = parseInt(textItem.dataset.fontIndex);
@@ -251,6 +253,9 @@ async function showFontListDialog(fontUsage, sel) {
 
           // 選択を変更
           sel.items = [targetNode];
+
+          // ビューポートをスクロールしてフォーカス
+          viewport.scrollIntoView(targetNode);
         });
       });
 
@@ -724,22 +729,235 @@ function copyFontStyle(selection) {
 }
 
 /**
- * フォント一覧を表示するコマンド
+ * フォント一覧パネル
  */
-function showFontList(sel, documentRoot) {
-  const fontUsage = collectFontUsage(documentRoot);
+let panelContainer = null;
+let currentDocumentRoot = null;
+let currentSelection = null;
+
+function createPanelUI() {
+  const panel = document.createElement("div");
+  panel.innerHTML = `
+    <style>
+      .font-panel {
+        padding: 12px;
+        background: #2d2d2d;
+        color: white;
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+      }
+      .panel-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #444;
+      }
+      .panel-title {
+        font-size: 14px;
+        font-weight: bold;
+        color: #4CAF50;
+      }
+      .refresh-btn {
+        background: #444;
+        border: none;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 11px;
+      }
+      .refresh-btn:hover {
+        background: #555;
+      }
+      .total-info {
+        color: #888;
+        font-size: 11px;
+        margin-bottom: 8px;
+      }
+      .font-list-panel {
+        overflow-y: auto;
+        flex: 1;
+      }
+      .font-item-panel {
+        padding: 8px 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2px;
+      }
+      .font-item-panel:hover {
+        background: #3d3d3d;
+      }
+      .font-item-panel.expanded {
+        background: #3d3d3d;
+      }
+      .font-name-panel {
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 1;
+      }
+      .font-count-panel {
+        color: #888;
+        font-size: 11px;
+        margin-left: 8px;
+      }
+      .text-list-panel {
+        display: none;
+        padding-left: 12px;
+        margin-bottom: 8px;
+      }
+      .text-list-panel.expanded {
+        display: block;
+      }
+      .text-item-panel {
+        padding: 6px 8px;
+        background: #1e1e1e;
+        border-radius: 3px;
+        margin-bottom: 4px;
+        font-size: 11px;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: #aaa;
+      }
+      .text-item-panel:hover {
+        background: #333;
+        color: white;
+      }
+      .empty-message {
+        color: #888;
+        font-size: 12px;
+        text-align: center;
+        padding: 20px;
+      }
+      .expand-icon {
+        color: #888;
+        font-size: 10px;
+        margin-right: 6px;
+      }
+    </style>
+    <div class="font-panel">
+      <div class="panel-header">
+        <span class="panel-title">フォント一覧</span>
+        <button class="refresh-btn" id="refreshBtn">更新</button>
+      </div>
+      <div class="total-info" id="totalInfo"></div>
+      <div class="font-list-panel" id="fontListPanel"></div>
+    </div>
+  `;
+  return panel;
+}
+
+function updatePanelContent() {
+  if (!panelContainer || !currentDocumentRoot) return;
+
+  const fontListEl = panelContainer.querySelector("#fontListPanel");
+  const totalInfoEl = panelContainer.querySelector("#totalInfo");
+
+  const fontUsage = collectFontUsage(currentDocumentRoot);
 
   if (fontUsage.size === 0) {
-    showToast("フォントが見つかりません", "ドキュメント内にテキストがありません");
+    fontListEl.innerHTML = '<div class="empty-message">テキストがありません</div>';
+    totalInfoEl.textContent = "";
     return;
   }
 
-  showFontListDialog(fontUsage, sel);
+  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].length - a[1].length);
+  const totalCount = Array.from(fontUsage.values()).reduce((sum, arr) => sum + arr.length, 0);
+
+  totalInfoEl.textContent = `${sortedFonts.length}種類 / ${totalCount}箇所`;
+
+  fontListEl.innerHTML = sortedFonts.map(([fontFamily, items], fontIndex) => {
+    const textItems = items.map((data, itemIndex) => {
+      return `<div class="text-item-panel" data-font-index="${fontIndex}" data-item-index="${itemIndex}">"${data.text}"</div>`;
+    }).join("");
+
+    return `
+      <div class="font-group" data-font-index="${fontIndex}">
+        <div class="font-item-panel" data-font-index="${fontIndex}">
+          <span class="expand-icon">▶</span>
+          <span class="font-name-panel">${fontFamily}</span>
+          <span class="font-count-panel">${items.length}</span>
+        </div>
+        <div class="text-list-panel" data-font-index="${fontIndex}">
+          ${textItems}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  // フォント項目クリックで展開/折りたたみ
+  fontListEl.querySelectorAll(".font-item-panel").forEach(item => {
+    item.addEventListener("click", (e) => {
+      const fontIndex = item.dataset.fontIndex;
+      const textList = fontListEl.querySelector(`.text-list-panel[data-font-index="${fontIndex}"]`);
+      const icon = item.querySelector(".expand-icon");
+
+      const isExpanded = textList.classList.contains("expanded");
+      textList.classList.toggle("expanded");
+      item.classList.toggle("expanded");
+      icon.textContent = isExpanded ? "▶" : "▼";
+    });
+  });
+
+  // テキスト項目クリックでフォーカス
+  fontListEl.querySelectorAll(".text-item-panel").forEach(textItem => {
+    textItem.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const fontIndex = parseInt(textItem.dataset.fontIndex);
+      const itemIndex = parseInt(textItem.dataset.itemIndex);
+      const targetNode = sortedFonts[fontIndex][1][itemIndex].node;
+
+      // editDocument内で選択とスクロールを実行
+      application.editDocument({ editLabel: "Select text" }, () => {
+        if (currentSelection) {
+          currentSelection.items = [targetNode];
+        }
+        viewport.scrollIntoView(targetNode);
+      });
+    });
+  });
+}
+
+function showPanel(event) {
+  panelContainer = document.createElement("div");
+  panelContainer.appendChild(createPanelUI());
+
+  panelContainer.querySelector("#refreshBtn").addEventListener("click", () => {
+    updatePanelContent();
+  });
+
+  event.node.appendChild(panelContainer);
+}
+
+function hidePanel(event) {
+  panelContainer = null;
+}
+
+function updatePanel(selection, documentRoot) {
+  currentSelection = selection;
+  currentDocumentRoot = documentRoot;
+  updatePanelContent();
 }
 
 module.exports = {
   commands: {
-    copyFontStyle: copyFontStyle,
-    showFontList: showFontList
+    copyFontStyle: copyFontStyle
+  },
+  panels: {
+    fontListPanel: {
+      show: showPanel,
+      hide: hidePanel,
+      update: updatePanel
+    }
   }
 };
