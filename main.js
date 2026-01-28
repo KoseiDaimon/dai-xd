@@ -734,6 +734,7 @@ function copyFontStyle(selection) {
 let panelContainer = null;
 let currentDocumentRoot = null;
 let currentSelection = null;
+let expandedFonts = new Set(); // 展開中のフォント名を保持
 
 function createPanelUI() {
   const panel = document.createElement("div");
@@ -877,18 +878,19 @@ function updatePanelContent() {
   totalInfoEl.textContent = `${sortedFonts.length}種類 / ${totalCount}箇所`;
 
   fontListEl.innerHTML = sortedFonts.map(([fontFamily, items], fontIndex) => {
+    const isExpanded = expandedFonts.has(fontFamily);
     const textItems = items.map((data, itemIndex) => {
       return `<div class="text-item-panel" data-font-index="${fontIndex}" data-item-index="${itemIndex}">"${data.text}"</div>`;
     }).join("");
 
     return `
-      <div class="font-group" data-font-index="${fontIndex}">
-        <div class="font-item-panel" data-font-index="${fontIndex}">
-          <span class="expand-icon">▶</span>
+      <div class="font-group" data-font-index="${fontIndex}" data-font-family="${fontFamily}">
+        <div class="font-item-panel${isExpanded ? ' expanded' : ''}" data-font-index="${fontIndex}" data-font-family="${fontFamily}">
+          <span class="expand-icon">${isExpanded ? '▼' : '▶'}</span>
           <span class="font-name-panel">${fontFamily}</span>
           <span class="font-count-panel">${items.length}</span>
         </div>
-        <div class="text-list-panel" data-font-index="${fontIndex}">
+        <div class="text-list-panel${isExpanded ? ' expanded' : ''}" data-font-index="${fontIndex}">
           ${textItems}
         </div>
       </div>
@@ -899,6 +901,7 @@ function updatePanelContent() {
   fontListEl.querySelectorAll(".font-item-panel").forEach(item => {
     item.addEventListener("click", (e) => {
       const fontIndex = item.dataset.fontIndex;
+      const fontFamily = item.dataset.fontFamily;
       const textList = fontListEl.querySelector(`.text-list-panel[data-font-index="${fontIndex}"]`);
       const icon = item.querySelector(".expand-icon");
 
@@ -906,6 +909,13 @@ function updatePanelContent() {
       textList.classList.toggle("expanded");
       item.classList.toggle("expanded");
       icon.textContent = isExpanded ? "▶" : "▼";
+
+      // 展開状態を保存
+      if (isExpanded) {
+        expandedFonts.delete(fontFamily);
+      } else {
+        expandedFonts.add(fontFamily);
+      }
     });
   });
 
