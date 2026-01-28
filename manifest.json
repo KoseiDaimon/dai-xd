@@ -1,0 +1,29 @@
+{
+  "id": "font-style-copy",
+  "name": "Font Style Copy",
+  "version": "1.0.0",
+  "description": "テキストオブジェクトのスタイル情報をCSS形式でクリップボードにコピー",
+  "icons": [
+    {
+      "width": 48,
+      "height": 48,
+      "path": "icons/icon@1x.png"
+    },
+    {
+      "width": 96,
+      "height": 96,
+      "path": "icons/icon@2x.png"
+    }
+  ],
+  "host": {
+    "app": "XD",
+    "minVersion": "21.0"
+  },
+  "uiEntryPoints": [
+    {
+      "type": "panel",
+      "label": "Font Style Copy",
+      "panelId": "fontStyleCopyPanel"
+    }
+  ]
+}
