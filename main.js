@@ -192,6 +192,9 @@ function blendModeToCSS(blendMode) {
 function getRectangleStyleCSS(node) {
   const styles = [];
 
+  styles.push("/* Adobe XD */");
+  styles.push("");
+
   // background (fill)
   if (node.fillEnabled !== false && node.fill) {
     const fillCSS = fillToCSS(node.fill);
@@ -322,6 +325,9 @@ function getStyleRangeCSS(range, text) {
 function getTextStyleCSS(textNode) {
   const styles = [];
   const fullText = textNode.text;
+
+  styles.push("/* Adobe XD */");
+  styles.push("");
 
   // テキスト内容
   styles.push(`text: "${fullText}";`);
