@@ -304,9 +304,10 @@ function getStyleRangeCSS(range, text) {
     styles.push(`font-weight: ${fontStyleValue};`);
   }
 
-  // letter-spacing (characterSpacing)
-  const letterSpacing = range.characterSpacing || 0;
-  styles.push(`letter-spacing: ${letterSpacing}px;`);
+  // letter-spacing (charSpacing) - XDはmilli-ems (1/1000 em)
+  const charSpacing = range.charSpacing ?? 0;
+  const letterSpacingEm = charSpacing / 1000;
+  styles.push(`letter-spacing: ${letterSpacingEm}em;`);
 
   // color (fill)
   if (range.fill && range.fill.color) {
@@ -380,9 +381,10 @@ function getTextStyleCSS(textNode) {
       styles.push(`font-weight: ${fontStyleValue};`);
     }
 
-    // letter-spacing (characterSpacing)
-    const letterSpacing = textNode.characterSpacing || 0;
-    styles.push(`letter-spacing: ${letterSpacing}px;`);
+    // letter-spacing (charSpacing) - XDはmilli-ems (1/1000 em)
+    const charSpacing = textNode.charSpacing ?? 0;
+    const letterSpacingEm = charSpacing / 1000;
+    styles.push(`letter-spacing: ${letterSpacingEm}em;`);
   }
 
   // line-height (lineSpacing) - テキスト全体に適用
