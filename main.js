@@ -387,9 +387,15 @@ function getTextStyleCSS(textNode) {
     styles.push(`letter-spacing: ${letterSpacingEm}em;`);
   }
 
-  // line-height (lineSpacing) - テキスト全体に適用
-  const lineHeight = textNode.lineSpacing || 0;
-  styles.push(`line-height: ${lineHeight}px;`);
+  // line-height - 1行の場合はheight、複数行の場合はlineSpacing
+  const isSingleLine = !fullText.includes("\n");
+  if (isSingleLine && textNode.localBounds) {
+    const height = Math.round(textNode.localBounds.height);
+    styles.push(`line-height: ${height}px;`);
+  } else {
+    const lineHeight = textNode.lineSpacing || 0;
+    styles.push(`line-height: ${lineHeight}px;`);
+  }
 
   // text-shadow (shadow) - テキスト全体に適用
   if (textNode.shadow && textNode.shadow.visible !== false) {
