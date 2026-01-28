@@ -951,6 +951,9 @@ function updatePanelContent() {
 }
 
 function showPanel(event) {
+  // event.node の中身をクリア
+  event.node.innerHTML = "";
+
   panelContainer = document.createElement("div");
   panelContainer.appendChild(createPanelUI());
 
