@@ -1,4 +1,4 @@
-const { Text } = require("scenegraph");
+const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient } = require("scenegraph");
 const clipboard = require("clipboard");
 
 /**
@@ -62,7 +62,7 @@ function rgbToHex(r, g, b) {
 
 /**
  * カラーオブジェクトをCSS形式に変換
- * α=1: HEX, α<1: rgba()
+ * 不透明: HEX, 透明度あり: rgb(r g b / a)
  */
 function colorToCSS(color) {
   if (!color) return null;
@@ -70,12 +70,14 @@ function colorToCSS(color) {
   const r = color.r;
   const g = color.g;
   const b = color.b;
-  const a = color.a !== undefined ? color.a : 1;
+  // XD APIのalphaは0-255の範囲
+  const rawA = color.a !== undefined ? color.a : 255;
+  const a = rawA > 1 ? rawA / 255 : rawA;
 
-  if (a === 1) {
+  if (a >= 1) {
     return rgbToHex(r, g, b);
   } else {
-    return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
+    return `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)} / ${a})`;
   }
 }
 
@@ -95,28 +97,193 @@ function shadowToCSS(shadow) {
 }
 
 /**
- * テキストノードからスタイル情報を取得してCSS形式に整形
+ * Drop ShadowをCSS box-shadow形式に変換
  */
-function getTextStyleCSS(textNode) {
+function boxShadowToCSS(shadow) {
+  if (!shadow) return null;
+
+  const x = shadow.x;
+  const y = shadow.y;
+  const blur = shadow.blur;
+  const color = shadow.color;
+
+  const colorStr = colorToCSS(color);
+  return `${x}px ${y}px ${blur}px ${colorStr}`;
+}
+
+/**
+ * グラデーションをCSS形式に変換
+ */
+function gradientToCSS(gradient) {
+  if (!gradient) return null;
+
+  const colorStops = gradient.colorStops.map(stop => {
+    const colorStr = colorToCSS(stop.color);
+    const position = Math.round(stop.stop * 100);
+    return `${colorStr} ${position}%`;
+  }).join(", ");
+
+  if (gradient instanceof LinearGradient) {
+    // 角度を計算（XDのstartX, startY, endX, endYから）
+    const dx = gradient.endX - gradient.startX;
+    const dy = gradient.endY - gradient.startY;
+    const angle = Math.round(Math.atan2(dy, dx) * (180 / Math.PI) + 90);
+    return `linear-gradient(${angle}deg, ${colorStops})`;
+  } else if (gradient instanceof RadialGradient) {
+    return `radial-gradient(circle, ${colorStops})`;
+  }
+
+  return null;
+}
+
+/**
+ * 塗り（fill）をCSS形式に変換
+ */
+function fillToCSS(fill) {
+  if (!fill) return null;
+
+  // 単色の場合
+  if (fill instanceof Color || (fill.r !== undefined && fill.g !== undefined && fill.b !== undefined)) {
+    return colorToCSS(fill);
+  }
+
+  // グラデーションの場合
+  if (fill instanceof LinearGradient || fill instanceof RadialGradient) {
+    return gradientToCSS(fill);
+  }
+
+  // colorプロパティがある場合（Solid Color fill）
+  if (fill.color) {
+    return colorToCSS(fill.color);
+  }
+
+  return null;
+}
+
+/**
+ * ブレンドモードをCSS形式に変換
+ */
+function blendModeToCSS(blendMode) {
+  const blendModeMap = {
+    "PASS_THROUGH": "normal",
+    "NORMAL": "normal",
+    "DARKEN": "darken",
+    "MULTIPLY": "multiply",
+    "COLOR_BURN": "color-burn",
+    "LIGHTEN": "lighten",
+    "SCREEN": "screen",
+    "COLOR_DODGE": "color-dodge",
+    "OVERLAY": "overlay",
+    "SOFT_LIGHT": "soft-light",
+    "HARD_LIGHT": "hard-light",
+    "DIFFERENCE": "difference",
+    "EXCLUSION": "exclusion",
+    "HUE": "hue",
+    "SATURATION": "saturation",
+    "COLOR": "color",
+    "LUMINOSITY": "luminosity"
+  };
+  return blendModeMap[blendMode] || "normal";
+}
+
+/**
+ * 長方形ノードからスタイル情報を取得してCSS形式に整形
+ */
+function getRectangleStyleCSS(node) {
   const styles = [];
 
-  // テキスト内容
-  styles.push(`text: "${textNode.text}";`);
-  styles.push("");
+  // background (fill)
+  if (node.fillEnabled !== false && node.fill) {
+    const fillCSS = fillToCSS(node.fill);
+    if (fillCSS) {
+      // グラデーションの場合は background、単色の場合は background-color
+      if (fillCSS.includes("gradient")) {
+        styles.push(`background: ${fillCSS};`);
+      } else {
+        styles.push(`background-color: ${fillCSS};`);
+      }
+    }
+  }
+
+  // border (stroke)
+  if (node.strokeEnabled !== false && node.stroke && node.strokeWidth) {
+    const strokeCSS = colorToCSS(node.stroke);
+    if (strokeCSS) {
+      styles.push(`border: ${node.strokeWidth}px solid ${strokeCSS};`);
+    }
+  }
+
+  // border-radius (cornerRadii)
+  if (node.cornerRadii) {
+    const { topLeft, topRight, bottomRight, bottomLeft } = node.cornerRadii;
+    if (topLeft === topRight && topRight === bottomRight && bottomRight === bottomLeft) {
+      // すべて同じ値
+      if (topLeft > 0) {
+        styles.push(`border-radius: ${topLeft}px;`);
+      }
+    } else {
+      // 個別の値
+      styles.push(`border-radius: ${topLeft}px ${topRight}px ${bottomRight}px ${bottomLeft}px;`);
+    }
+  } else if (node.cornerRadius !== undefined && node.cornerRadius > 0) {
+    // 単一の角丸値
+    styles.push(`border-radius: ${node.cornerRadius}px;`);
+  }
+
+  // opacity
+  if (node.opacity !== undefined && node.opacity < 1) {
+    styles.push(`opacity: ${node.opacity};`);
+  }
+
+  // box-shadow (shadow)
+  if (node.shadow && node.shadow.visible !== false) {
+    const shadowCSS = boxShadowToCSS(node.shadow);
+    if (shadowCSS) {
+      styles.push(`box-shadow: ${shadowCSS};`);
+    }
+  }
+
+  // blur (ぼかし効果)
+  if (node.blur && node.blur.visible !== false) {
+    if (node.blur.isBackgroundEffect) {
+      // 背景ぼかし
+      styles.push(`backdrop-filter: blur(${node.blur.blurAmount}px);`);
+    } else {
+      // オブジェクトぼかし
+      styles.push(`filter: blur(${node.blur.blurAmount}px);`);
+    }
+  }
+
+  // blend-mode
+  if (node.blendMode && node.blendMode !== "PASS_THROUGH" && node.blendMode !== "NORMAL") {
+    const blendCSS = blendModeToCSS(node.blendMode);
+    if (blendCSS !== "normal") {
+      styles.push(`mix-blend-mode: ${blendCSS};`);
+    }
+  }
+
+  return styles.join("\n");
+}
+
+/**
+ * スタイル範囲からCSS形式のスタイルを取得
+ */
+function getStyleRangeCSS(range, text) {
+  const styles = [];
 
   // font-family
-  if (textNode.fontFamily) {
-    styles.push(`font-family: ${textNode.fontFamily};`);
+  if (range.fontFamily) {
+    styles.push(`font-family: ${range.fontFamily};`);
   }
 
   // font-size
-  if (textNode.fontSize !== undefined) {
-    styles.push(`font-size: ${textNode.fontSize}px;`);
+  if (range.fontSize !== undefined) {
+    styles.push(`font-size: ${range.fontSize}px;`);
   }
 
   // font-style と font-weight (fontStyleから取得)
-  if (textNode.fontStyle) {
-    const fontStyleValue = textNode.fontStyle;
+  if (range.fontStyle) {
+    const fontStyleValue = range.fontStyle;
 
     // font-style: italic/oblique 判定
     const isItalic = /italic/i.test(fontStyleValue);
@@ -135,24 +302,88 @@ function getTextStyleCSS(textNode) {
   }
 
   // letter-spacing (characterSpacing)
-  if (textNode.characterSpacing !== undefined) {
-    styles.push(`letter-spacing: ${textNode.characterSpacing}px;`);
-  }
-
-  // line-height (lineSpacing)
-  if (textNode.lineSpacing !== undefined) {
-    styles.push(`line-height: ${textNode.lineSpacing}px;`);
-  }
+  const letterSpacing = range.characterSpacing || 0;
+  styles.push(`letter-spacing: ${letterSpacing}px;`);
 
   // color (fill)
-  if (textNode.fill && textNode.fill.color) {
-    const colorCSS = colorToCSS(textNode.fill.color);
+  if (range.fill && range.fill.color) {
+    const colorCSS = colorToCSS(range.fill.color);
     if (colorCSS) {
       styles.push(`color: ${colorCSS};`);
     }
   }
 
-  // text-shadow (shadow) - 存在する場合のみ出力
+  return styles;
+}
+
+/**
+ * テキストノードからスタイル情報を取得してCSS形式に整形
+ */
+function getTextStyleCSS(textNode) {
+  const styles = [];
+  const fullText = textNode.text;
+
+  // テキスト内容
+  styles.push(`text: "${fullText}";`);
+  styles.push("");
+
+  // styleRangesを取得
+  const styleRanges = textNode.styleRanges;
+
+  if (styleRanges && styleRanges.length > 1) {
+    // 複数のスタイル範囲がある場合
+    let charIndex = 0;
+    styleRanges.forEach((range, index) => {
+      const rangeText = fullText.substring(charIndex, charIndex + range.length);
+      charIndex += range.length;
+
+      styles.push(`/* Range ${index + 1}: "${rangeText}" */`);
+      const rangeStyles = getStyleRangeCSS(range, rangeText);
+      styles.push(...rangeStyles);
+      styles.push("");
+    });
+  } else {
+    // 単一スタイルの場合（従来の処理）
+    // font-family
+    if (textNode.fontFamily) {
+      styles.push(`font-family: ${textNode.fontFamily};`);
+    }
+
+    // font-size
+    if (textNode.fontSize !== undefined) {
+      styles.push(`font-size: ${textNode.fontSize}px;`);
+    }
+
+    // font-style と font-weight (fontStyleから取得)
+    if (textNode.fontStyle) {
+      const fontStyleValue = textNode.fontStyle;
+
+      // font-style: italic/oblique 判定
+      const isItalic = /italic/i.test(fontStyleValue);
+      const isOblique = /oblique/i.test(fontStyleValue);
+
+      if (isItalic) {
+        styles.push(`font-style: italic;`);
+      } else if (isOblique) {
+        styles.push(`font-style: oblique;`);
+      } else {
+        styles.push(`font-style: normal;`);
+      }
+
+      // font-weight
+      styles.push(`font-weight: ${fontStyleValue};`);
+    }
+
+    // letter-spacing (characterSpacing)
+    const letterSpacing = textNode.characterSpacing || 0;
+    styles.push(`letter-spacing: ${letterSpacing}px;`);
+  }
+
+  // line-height (lineSpacing) - テキスト全体に適用
+  const lineHeight = textNode.lineSpacing || 0;
+  styles.push(`line-height: ${lineHeight}px;`);
+
+  // text-shadow (shadow) - テキスト全体に適用
   if (textNode.shadow && textNode.shadow.visible !== false) {
     const shadowCSS = shadowToCSS(textNode.shadow);
     if (shadowCSS) {
@@ -164,27 +395,45 @@ function getTextStyleCSS(textNode) {
 }
 
 /**
- * メインコマンド: フォントスタイルをコピー
+ * 図形ノード（Rectangle, Ellipse, Path）かどうかをチェック
+ */
+function isShapeNode(node) {
+  return node instanceof Rectangle || node instanceof Ellipse || node instanceof Path;
+}
+
+/**
+ * メインコマンド: スタイルをコピー
  */
 function copyFontStyle(selection) {
   // 選択チェック
   if (!selection || selection.items.length === 0) {
-    showToast("テキストを選択してください", "");
+    showToast("オブジェクトを選択してください", "");
     return;
   }
 
   // 先頭の選択アイテムを取得
   const firstItem = selection.items[0];
 
-  if (!(firstItem instanceof Text)) {
-    showToast("テキストオブジェクトを選択してください", "");
+  let cssText = "";
+  let nodeType = "";
+
+  if (firstItem instanceof Text) {
+    // テキストノード
+    cssText = getTextStyleCSS(firstItem);
+    nodeType = "テキスト";
+  } else if (isShapeNode(firstItem)) {
+    // 図形ノード（長方形、楕円、パス）
+    cssText = getRectangleStyleCSS(firstItem);
+    nodeType = firstItem instanceof Rectangle ? "長方形" :
+               firstItem instanceof Ellipse ? "楕円" : "パス";
+  } else {
+    showToast("テキストまたは図形を選択してください", "");
     return;
   }
 
   // CSS形式に変換してクリップボードにコピー
-  const cssText = getTextStyleCSS(firstItem);
   clipboard.copyText(cssText);
-  showToast("コピーしました", cssText);
+  showToast(`${nodeType}のスタイルをコピーしました`, cssText);
 }
 
 module.exports = {

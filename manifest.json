@@ -22,7 +22,7 @@
   "uiEntryPoints": [
     {
       "type": "menu",
-      "label": "Copy Font Style",
+      "label": "Copy Style",
       "commandId": "copyFontStyle",
       "shortcut": {
         "mac": "Cmd+Shift+C",
