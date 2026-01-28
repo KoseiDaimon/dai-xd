@@ -937,7 +937,7 @@ function updatePanelContent() {
         const bounds = targetNode.globalBounds;
         if (bounds) {
           // 大きめの領域でズームを弱く
-          const padding = 1500;
+          const padding = 1000;
           viewport.zoomToRect(
             bounds.x - padding,
             bounds.y - padding,
