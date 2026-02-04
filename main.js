@@ -21,7 +21,7 @@ function getAllTextNodes(node, textNodes = []) {
  */
 function collectFontUsage(documentRoot) {
   const textNodes = getAllTextNodes(documentRoot);
-  const fontUsage = new Map(); // fontFamily -> [{node, text}]
+  const fontUsage = new Map(); // fontFamily -> { styles: Set<fontStyle>, items: [{node, text, fontStyle}] }
 
   textNodes.forEach(node => {
     const styleRanges = node.styleRanges;
@@ -34,29 +34,37 @@ function collectFontUsage(documentRoot) {
         charIndex += range.length;
 
         const fontFamily = range.fontFamily || node.fontFamily;
+        const fontStyle = range.fontStyle || node.fontStyle || "Regular";
         if (fontFamily) {
           if (!fontUsage.has(fontFamily)) {
-            fontUsage.set(fontFamily, []);
+            fontUsage.set(fontFamily, { styles: new Set(), items: [] });
           }
-          fontUsage.get(fontFamily).push({
+          const usage = fontUsage.get(fontFamily);
+          usage.styles.add(fontStyle);
+          usage.items.push({
             node: node,
             text: rangeText.substring(0, 30) + (rangeText.length > 30 ? "..." : ""),
-            fullText: node.text
+            fullText: node.text,
+            fontStyle: fontStyle
           });
         }
       });
     } else {
       // 単一スタイルの場合
       const fontFamily = node.fontFamily;
+      const fontStyle = node.fontStyle || "Regular";
       if (fontFamily) {
         if (!fontUsage.has(fontFamily)) {
-          fontUsage.set(fontFamily, []);
+          fontUsage.set(fontFamily, { styles: new Set(), items: [] });
         }
         const text = node.text;
-        fontUsage.get(fontFamily).push({
+        const usage = fontUsage.get(fontFamily);
+        usage.styles.add(fontStyle);
+        usage.items.push({
           node: node,
           text: text.substring(0, 30) + (text.length > 30 ? "..." : ""),
-          fullText: text
+          fullText: text,
+          fontStyle: fontStyle
         });
       }
     }
@@ -72,12 +80,12 @@ async function showFontListDialog(fontUsage, sel) {
   const dialog = document.createElement("dialog");
 
   // フォントリストをソート（使用箇所数の多い順）
-  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].length - a[1].length);
+  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].items.length - a[1].items.length);
 
-  let fontListHTML = sortedFonts.map(([fontFamily, items], index) => {
+  let fontListHTML = sortedFonts.map(([fontFamily, usage], index) => {
     return `<div class="font-item" data-font-index="${index}">
       <span class="font-name">${fontFamily}</span>
-      <span class="font-count">(${items.length}箇所)</span>
+      <span class="font-count">(${usage.items.length}箇所)</span>
     </div>`;
   }).join("");
 
@@ -201,13 +209,28 @@ async function showFontListDialog(fontUsage, sel) {
         font-size: 12px;
         margin-bottom: 12px;
       }
+      .weight-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #444;
+      }
+      .weight-tag {
+        background: #444;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        color: #64B5F6;
+      }
     </style>
     <div class="font-dialog">
       <div class="dialog-header">
         <span class="dialog-title">使用フォント一覧</span>
         <button class="close-btn" id="closeBtn">×</button>
       </div>
-      <div class="total-info">${sortedFonts.length}種類のフォント、${Array.from(fontUsage.values()).reduce((sum, arr) => sum + arr.length, 0)}箇所</div>
+      <div class="total-info">${sortedFonts.length}種類のフォント、${Array.from(fontUsage.values()).reduce((sum, usage) => sum + usage.items.length, 0)}箇所</div>
       <div class="font-list" id="fontList">
         ${fontListHTML}
       </div>
@@ -234,11 +257,16 @@ async function showFontListDialog(fontUsage, sel) {
   fontList.querySelectorAll(".font-item").forEach(item => {
     item.addEventListener("click", () => {
       const fontIndex = parseInt(item.dataset.fontIndex);
-      const [fontFamily, items] = sortedFonts[fontIndex];
+      const [fontFamily, usage] = sortedFonts[fontIndex];
+      const items = usage.items;
+      const styles = Array.from(usage.styles).sort();
 
       detailTitle.textContent = `${fontFamily} (${items.length}箇所)`;
 
-      textList.innerHTML = items.map((data, idx) => {
+      // weight一覧を表示
+      const weightListHTML = `<div class="weight-list">${styles.map(s => `<span class="weight-tag">${s}</span>`).join("")}</div>`;
+
+      textList.innerHTML = weightListHTML + items.map((data, idx) => {
         return `<div class="text-item" data-font-index="${fontIndex}" data-item-index="${idx}">
           <div class="text-preview">"${data.text}"</div>
         </div>`;
@@ -249,7 +277,7 @@ async function showFontListDialog(fontUsage, sel) {
         textItem.addEventListener("click", () => {
           const fIdx = parseInt(textItem.dataset.fontIndex);
           const iIdx = parseInt(textItem.dataset.itemIndex);
-          const targetNode = sortedFonts[fIdx][1][iIdx].node;
+          const targetNode = sortedFonts[fIdx][1].items[iIdx].node;
 
           // 選択を変更
           sel.items = [targetNode];
@@ -845,6 +873,22 @@ function createPanelUI() {
         font-size: 10px;
         margin-right: 6px;
       }
+      .weight-list-panel {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-bottom: 8px;
+        padding: 6px 8px;
+        background: #252525;
+        border-radius: 3px;
+      }
+      .weight-tag-panel {
+        background: #3d3d3d;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 10px;
+        color: #64B5F6;
+      }
     </style>
     <div class="font-panel">
       <div class="panel-header">
@@ -872,13 +916,19 @@ function updatePanelContent() {
     return;
   }
 
-  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].length - a[1].length);
-  const totalCount = Array.from(fontUsage.values()).reduce((sum, arr) => sum + arr.length, 0);
+  const sortedFonts = Array.from(fontUsage.entries()).sort((a, b) => b[1].items.length - a[1].items.length);
+  const totalCount = Array.from(fontUsage.values()).reduce((sum, usage) => sum + usage.items.length, 0);
 
   totalInfoEl.textContent = `${sortedFonts.length}種類 / ${totalCount}箇所`;
 
-  fontListEl.innerHTML = sortedFonts.map(([fontFamily, items], fontIndex) => {
+  fontListEl.innerHTML = sortedFonts.map(([fontFamily, usage], fontIndex) => {
     const isExpanded = expandedFonts.has(fontFamily);
+    const items = usage.items;
+    const styles = Array.from(usage.styles).sort();
+
+    // weight一覧
+    const weightListHTML = `<div class="weight-list-panel">${styles.map(s => `<span class="weight-tag-panel">${s}</span>`).join("")}</div>`;
+
     const textItems = items.map((data, itemIndex) => {
       return `<div class="text-item-panel" data-font-index="${fontIndex}" data-item-index="${itemIndex}">"${data.text}"</div>`;
     }).join("");
@@ -891,6 +941,7 @@ function updatePanelContent() {
           <span class="font-count-panel">${items.length}</span>
         </div>
         <div class="text-list-panel${isExpanded ? ' expanded' : ''}" data-font-index="${fontIndex}">
+          ${weightListHTML}
           ${textItems}
         </div>
       </div>
@@ -925,7 +976,7 @@ function updatePanelContent() {
       e.stopPropagation();
       const fontIndex = parseInt(textItem.dataset.fontIndex);
       const itemIndex = parseInt(textItem.dataset.itemIndex);
-      const targetNode = sortedFonts[fontIndex][1][itemIndex].node;
+      const targetNode = sortedFonts[fontIndex][1].items[itemIndex].node;
 
       // 選択とスクロールを editDocument 内で実行
       application.editDocument({ editLabel: "Select text" }, () => {
