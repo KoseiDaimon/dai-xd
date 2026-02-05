@@ -203,6 +203,19 @@ async function showFontListDialog(fontUsage, sel) {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        flex: 1;
+        min-width: 0;
+      }
+      .text-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .text-weight {
+        color: #64B5F6;
+        font-size: 11px;
+        margin-left: 8px;
+        flex-shrink: 0;
       }
       .total-info {
         color: #888;
@@ -269,6 +282,7 @@ async function showFontListDialog(fontUsage, sel) {
       textList.innerHTML = weightListHTML + items.map((data, idx) => {
         return `<div class="text-item" data-font-index="${fontIndex}" data-item-index="${idx}">
           <div class="text-preview">"${data.text}"</div>
+          <span class="text-weight">${data.fontStyle}</span>
         </div>`;
       }).join("");
 
@@ -862,6 +876,24 @@ function createPanelUI() {
         background: #333;
         color: white;
       }
+      .text-item-panel {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .text-weight-panel {
+        color: #64B5F6;
+        font-size: 10px;
+        margin-left: 8px;
+        flex-shrink: 0;
+      }
+      .text-preview-panel {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        min-width: 0;
+      }
       .empty-message {
         color: #888;
         font-size: 12px;
@@ -930,7 +962,10 @@ function updatePanelContent() {
     const weightListHTML = `<div class="weight-list-panel">${styles.map(s => `<span class="weight-tag-panel">${s}</span>`).join("")}</div>`;
 
     const textItems = items.map((data, itemIndex) => {
-      return `<div class="text-item-panel" data-font-index="${fontIndex}" data-item-index="${itemIndex}">"${data.text}"</div>`;
+      return `<div class="text-item-panel" data-font-index="${fontIndex}" data-item-index="${itemIndex}">
+        <span class="text-preview-panel">"${data.text}"</span>
+        <span class="text-weight-panel">${data.fontStyle}</span>
+      </div>`;
     }).join("");
 
     return `
