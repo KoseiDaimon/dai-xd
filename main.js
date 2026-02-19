@@ -11,7 +11,7 @@ function getAllTextNodes(node, textNodes = []) {
     textNodes.push(node);
   }
   if (node.children) {
-    node.children.forEach(child => getAllTextNodes(child, textNodes));
+    Array.from(node.children).reverse().forEach(child => getAllTextNodes(child, textNodes));
   }
   return textNodes;
 }
@@ -736,6 +736,50 @@ function isShapeNode(node) {
 }
 
 /**
+ * グループ内のすべてのテキストノードのフォント情報をCSS形式で取得
+ */
+function getGroupFontInfo(groupNode) {
+  const textNodes = getAllTextNodes(groupNode);
+
+  if (textNodes.length === 0) {
+    return null;
+  }
+
+  const lines = [];
+  lines.push("/* Adobe XD - Group */");
+  lines.push(`/* テキスト ${textNodes.length}個 */`);
+
+  textNodes.forEach((node, index) => {
+    const text = node.text;
+    const preview = text.substring(0, 30) + (text.length > 30 ? "..." : "");
+    lines.push("");
+    lines.push(`/* [${index + 1}] "${preview}" */`);
+
+    const styleRanges = node.styleRanges;
+    if (styleRanges && styleRanges.length > 1) {
+      // 複数スタイル範囲がある場合は最初のrangeから取得
+      const range = styleRanges[0];
+      const rangeStyles = getStyleRangeCSS(range, text);
+      lines.push(...rangeStyles);
+    } else {
+      // 単一スタイル
+      if (node.fontFamily) lines.push(`font-family: ${node.fontFamily};`);
+      if (node.fontSize !== undefined) lines.push(`font-size: ${node.fontSize}px;`);
+      if (node.fontStyle) {
+        const isItalic = /italic/i.test(node.fontStyle);
+        const isOblique = /oblique/i.test(node.fontStyle);
+        lines.push(`font-style: ${isItalic ? "italic" : isOblique ? "oblique" : "normal"};`);
+        lines.push(`font-weight: ${node.fontStyle};`);
+      }
+      const charSpacing = node.charSpacing ?? 0;
+      lines.push(`letter-spacing: ${charSpacing / 1000}em;`);
+    }
+  });
+
+  return lines.join("\n");
+}
+
+/**
  * メインコマンド: スタイルをコピー
  */
 function copyFontStyle(selection) {
@@ -760,6 +804,15 @@ function copyFontStyle(selection) {
     cssText = getRectangleStyleCSS(firstItem);
     nodeType = firstItem instanceof Rectangle ? "長方形" :
                firstItem instanceof Ellipse ? "楕円" : "パス";
+  } else if (firstItem.children) {
+    // グループ（またはアートボード等の子を持つノード）
+    const result = getGroupFontInfo(firstItem);
+    if (!result) {
+      showToast("グループ内にテキストがありません", "");
+      return;
+    }
+    cssText = result;
+    nodeType = "グループ";
   } else {
     showToast("テキストまたは図形を選択してください", "");
     return;
