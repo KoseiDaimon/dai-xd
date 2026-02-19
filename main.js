@@ -403,35 +403,6 @@ function colorToCSS(color) {
   }
 }
 
-/**
- * Drop ShadowをCSS text-shadow形式に変換
- */
-function shadowToCSS(shadow) {
-  if (!shadow) return null;
-
-  const x = shadow.x;
-  const y = shadow.y;
-  const blur = shadow.blur;
-  const color = shadow.color;
-
-  const colorStr = colorToCSS(color);
-  return `${x}px ${y}px ${blur}px ${colorStr}`;
-}
-
-/**
- * Drop ShadowをCSS box-shadow形式に変換
- */
-function boxShadowToCSS(shadow) {
-  if (!shadow) return null;
-
-  const x = shadow.x;
-  const y = shadow.y;
-  const blur = shadow.blur;
-  const color = shadow.color;
-
-  const colorStr = colorToCSS(color);
-  return `${x}px ${y}px ${blur}px ${colorStr}`;
-}
 
 /**
  * グラデーションをCSS形式に変換
@@ -509,225 +480,145 @@ function blendModeToCSS(blendMode) {
 }
 
 /**
- * 長方形ノードからスタイル情報を取得してCSS形式に整形
+ * 図形ノードからスタイル情報をJSONオブジェクトで取得
  */
-function getRectangleStyleCSS(node) {
-  const styles = [];
+function getShapeStyleJSON(node) {
+  const obj = { source: "Adobe XD" };
 
-  styles.push("/* Adobe XD */");
-  styles.push("");
+  obj.name = node.name || null;
+  obj.type = node instanceof Rectangle ? "rectangle"
+           : node instanceof Ellipse   ? "ellipse"
+           : "path";
 
-  // background (fill)
+  // background
   if (node.fillEnabled !== false && node.fill) {
     const fillCSS = fillToCSS(node.fill);
-    if (fillCSS) {
-      // グラデーションの場合は background、単色の場合は background-color
-      if (fillCSS.includes("gradient")) {
-        styles.push(`background: ${fillCSS};`);
-      } else {
-        styles.push(`background-color: ${fillCSS};`);
-      }
-    }
+    if (fillCSS) obj.background = fillCSS;
   }
 
-  // border (stroke)
+  // border
   if (node.strokeEnabled !== false && node.stroke && node.strokeWidth) {
     const strokeCSS = colorToCSS(node.stroke);
     if (strokeCSS) {
-      styles.push(`border: ${node.strokeWidth}px solid ${strokeCSS};`);
+      obj.border = { width: node.strokeWidth, color: strokeCSS };
     }
   }
 
-  // border-radius (cornerRadii)
+  // border-radius
   if (node.cornerRadii) {
     const { topLeft, topRight, bottomRight, bottomLeft } = node.cornerRadii;
     if (topLeft === topRight && topRight === bottomRight && bottomRight === bottomLeft) {
-      // すべて同じ値
-      if (topLeft > 0) {
-        styles.push(`border-radius: ${topLeft}px;`);
-      }
+      if (topLeft > 0) obj.borderRadius = topLeft;
     } else {
-      // 個別の値
-      styles.push(`border-radius: ${topLeft}px ${topRight}px ${bottomRight}px ${bottomLeft}px;`);
+      obj.borderRadius = { topLeft, topRight, bottomRight, bottomLeft };
     }
   } else if (node.cornerRadius !== undefined && node.cornerRadius > 0) {
-    // 単一の角丸値
-    styles.push(`border-radius: ${node.cornerRadius}px;`);
+    obj.borderRadius = node.cornerRadius;
   }
 
   // opacity
   if (node.opacity !== undefined && node.opacity < 1) {
-    styles.push(`opacity: ${node.opacity};`);
+    obj.opacity = node.opacity;
   }
 
-  // box-shadow (shadow)
+  // box-shadow
   if (node.shadow && node.shadow.visible !== false) {
-    const shadowCSS = boxShadowToCSS(node.shadow);
-    if (shadowCSS) {
-      styles.push(`box-shadow: ${shadowCSS};`);
-    }
+    const { x, y, blur, color } = node.shadow;
+    obj.boxShadow = { x, y, blur, color: colorToCSS(color) };
   }
 
-  // blur (ぼかし効果)
+  // blur
   if (node.blur && node.blur.visible !== false) {
-    if (node.blur.isBackgroundEffect) {
-      // 背景ぼかし
-      styles.push(`backdrop-filter: blur(${node.blur.blurAmount}px);`);
-    } else {
-      // オブジェクトぼかし
-      styles.push(`filter: blur(${node.blur.blurAmount}px);`);
-    }
+    obj.blur = {
+      type: node.blur.isBackgroundEffect ? "backdrop" : "object",
+      amount: node.blur.blurAmount
+    };
   }
 
   // blend-mode
   if (node.blendMode && node.blendMode !== "PASS_THROUGH" && node.blendMode !== "NORMAL") {
     const blendCSS = blendModeToCSS(node.blendMode);
-    if (blendCSS !== "normal") {
-      styles.push(`mix-blend-mode: ${blendCSS};`);
-    }
+    if (blendCSS !== "normal") obj.blendMode = blendCSS;
   }
 
-  return styles.join("\n");
+  return obj;
 }
 
 /**
- * スタイル範囲からCSS形式のスタイルを取得
+ * スタイル範囲からJSONオブジェクトを取得
  */
-function getStyleRangeCSS(range, text) {
-  const styles = [];
+function getStyleRangeJSON(range, rangeText) {
+  const obj = {};
 
-  // font-family
-  if (range.fontFamily) {
-    styles.push(`font-family: ${range.fontFamily};`);
-  }
+  if (rangeText !== undefined) obj.text = rangeText;
+  if (range.fontFamily) obj.fontFamily = range.fontFamily;
+  if (range.fontSize !== undefined) obj.fontSize = range.fontSize;
 
-  // font-size
-  if (range.fontSize !== undefined) {
-    styles.push(`font-size: ${range.fontSize}px;`);
-  }
-
-  // font-style と font-weight (fontStyleから取得)
   if (range.fontStyle) {
-    const fontStyleValue = range.fontStyle;
-
-    // font-style: italic/oblique 判定
-    const isItalic = /italic/i.test(fontStyleValue);
-    const isOblique = /oblique/i.test(fontStyleValue);
-
-    if (isItalic) {
-      styles.push(`font-style: italic;`);
-    } else if (isOblique) {
-      styles.push(`font-style: oblique;`);
-    } else {
-      styles.push(`font-style: normal;`);
-    }
-
-    // font-weight
-    styles.push(`font-weight: ${fontStyleValue};`);
+    const isItalic  = /italic/i.test(range.fontStyle);
+    const isOblique = /oblique/i.test(range.fontStyle);
+    obj.fontStyle  = isItalic ? "italic" : isOblique ? "oblique" : "normal";
+    obj.fontWeight = range.fontStyle;
   }
 
-  // letter-spacing (charSpacing) - XDはmilli-ems (1/1000 em)
   const charSpacing = range.charSpacing ?? 0;
-  const letterSpacingEm = charSpacing / 1000;
-  styles.push(`letter-spacing: ${letterSpacingEm}em;`);
+  obj.letterSpacing = `${charSpacing / 1000}em`;
 
-  // color (fill)
   if (range.fill && range.fill.color) {
     const colorCSS = colorToCSS(range.fill.color);
-    if (colorCSS) {
-      styles.push(`color: ${colorCSS};`);
-    }
+    if (colorCSS) obj.color = colorCSS;
   }
 
-  return styles;
+  return obj;
 }
 
 /**
- * テキストノードからスタイル情報を取得してCSS形式に整形
+ * テキストノードからスタイル情報をJSONオブジェクトで取得
  */
-function getTextStyleCSS(textNode) {
-  const styles = [];
+function getTextStyleJSON(textNode) {
+  const obj = { source: "Adobe XD", type: "text", name: textNode.name || null, content: textNode.text };
   const fullText = textNode.text;
-
-  styles.push("/* Adobe XD */");
-  styles.push("");
-
-  // テキスト内容
-  styles.push(`text: "${fullText}";`);
-  styles.push("");
-
-  // styleRangesを取得
   const styleRanges = textNode.styleRanges;
 
   if (styleRanges && styleRanges.length > 1) {
-    // 複数のスタイル範囲がある場合
+    // 複数スタイル範囲
     let charIndex = 0;
-    styleRanges.forEach((range, index) => {
+    obj.styleRanges = styleRanges.map(range => {
       const rangeText = fullText.substring(charIndex, charIndex + range.length);
       charIndex += range.length;
-
-      styles.push(`/* Range ${index + 1}: "${rangeText}" */`);
-      const rangeStyles = getStyleRangeCSS(range, rangeText);
-      styles.push(...rangeStyles);
-      styles.push("");
+      return getStyleRangeJSON(range, rangeText);
     });
   } else {
-    // 単一スタイルの場合（従来の処理）
-    // font-family
-    if (textNode.fontFamily) {
-      styles.push(`font-family: ${textNode.fontFamily};`);
-    }
+    // 単一スタイル
+    if (textNode.fontFamily) obj.fontFamily = textNode.fontFamily;
+    if (textNode.fontSize !== undefined) obj.fontSize = textNode.fontSize;
 
-    // font-size
-    if (textNode.fontSize !== undefined) {
-      styles.push(`font-size: ${textNode.fontSize}px;`);
-    }
-
-    // font-style と font-weight (fontStyleから取得)
     if (textNode.fontStyle) {
-      const fontStyleValue = textNode.fontStyle;
-
-      // font-style: italic/oblique 判定
-      const isItalic = /italic/i.test(fontStyleValue);
-      const isOblique = /oblique/i.test(fontStyleValue);
-
-      if (isItalic) {
-        styles.push(`font-style: italic;`);
-      } else if (isOblique) {
-        styles.push(`font-style: oblique;`);
-      } else {
-        styles.push(`font-style: normal;`);
-      }
-
-      // font-weight
-      styles.push(`font-weight: ${fontStyleValue};`);
+      const isItalic  = /italic/i.test(textNode.fontStyle);
+      const isOblique = /oblique/i.test(textNode.fontStyle);
+      obj.fontStyle  = isItalic ? "italic" : isOblique ? "oblique" : "normal";
+      obj.fontWeight = textNode.fontStyle;
     }
 
-    // letter-spacing (charSpacing) - XDはmilli-ems (1/1000 em)
     const charSpacing = textNode.charSpacing ?? 0;
-    const letterSpacingEm = charSpacing / 1000;
-    styles.push(`letter-spacing: ${letterSpacingEm}em;`);
+    obj.letterSpacing = `${charSpacing / 1000}em`;
   }
 
-  // line-height - 1行の場合はheight、複数行の場合はlineSpacing
+  // line-height
   const isSingleLine = !fullText.includes("\n");
   if (isSingleLine && textNode.localBounds) {
-    const height = Math.round(textNode.localBounds.height);
-    styles.push(`line-height: ${height}px;`);
+    obj.lineHeight = Math.round(textNode.localBounds.height);
   } else {
-    const lineHeight = textNode.lineSpacing || 0;
-    styles.push(`line-height: ${lineHeight}px;`);
+    obj.lineHeight = textNode.lineSpacing || 0;
   }
 
-  // text-shadow (shadow) - テキスト全体に適用
+  // text-shadow
   if (textNode.shadow && textNode.shadow.visible !== false) {
-    const shadowCSS = shadowToCSS(textNode.shadow);
-    if (shadowCSS) {
-      styles.push(`text-shadow: ${shadowCSS};`);
-    }
+    const { x, y, blur, color } = textNode.shadow;
+    obj.textShadow = { x, y, blur, color: colorToCSS(color) };
   }
 
-  return styles.join("\n");
+  return obj;
 }
 
 /**
@@ -738,47 +629,21 @@ function isShapeNode(node) {
 }
 
 /**
- * グループ/アートボード内のすべてのテキストノードのフォント情報をCSS形式で取得
+ * グループ/アートボード内のすべてのテキストノードのフォント情報をJSONオブジェクトで取得
  */
-function getGroupFontInfo(groupNode, label = "Group") {
+function getGroupFontJSON(groupNode, type) {
   const textNodes = getAllTextNodes(groupNode);
 
   if (textNodes.length === 0) {
     return null;
   }
 
-  const lines = [];
-  lines.push(`/* Adobe XD - ${label} */`);
-  lines.push(`/* テキスト ${textNodes.length}個 */`);
-
-  textNodes.forEach((node, index) => {
-    const text = node.text;
-    const preview = text.substring(0, 30) + (text.length > 30 ? "..." : "");
-    lines.push("");
-    lines.push(`/* [${index + 1}] "${preview}" */`);
-
-    const styleRanges = node.styleRanges;
-    if (styleRanges && styleRanges.length > 1) {
-      // 複数スタイル範囲がある場合は最初のrangeから取得
-      const range = styleRanges[0];
-      const rangeStyles = getStyleRangeCSS(range, text);
-      lines.push(...rangeStyles);
-    } else {
-      // 単一スタイル
-      if (node.fontFamily) lines.push(`font-family: ${node.fontFamily};`);
-      if (node.fontSize !== undefined) lines.push(`font-size: ${node.fontSize}px;`);
-      if (node.fontStyle) {
-        const isItalic = /italic/i.test(node.fontStyle);
-        const isOblique = /oblique/i.test(node.fontStyle);
-        lines.push(`font-style: ${isItalic ? "italic" : isOblique ? "oblique" : "normal"};`);
-        lines.push(`font-weight: ${node.fontStyle};`);
-      }
-      const charSpacing = node.charSpacing ?? 0;
-      lines.push(`letter-spacing: ${charSpacing / 1000}em;`);
-    }
-  });
-
-  return lines.join("\n");
+  return {
+    source: "Adobe XD",
+    type: type,
+    name: groupNode.name || null,
+    texts: textNodes.map(node => getTextStyleJSON(node))
+  };
 }
 
 /**
@@ -795,36 +660,32 @@ function copyFontStyle(selection) {
     // 先頭の選択アイテムを取得
     const firstItem = selection.items[0];
 
-    let cssText = "";
+    let jsonObj = null;
     let nodeType = "";
 
     if (firstItem instanceof Text) {
-      // テキストノード
-      cssText = getTextStyleCSS(firstItem);
-      nodeType = "テキスト";
+      jsonObj   = getTextStyleJSON(firstItem);
+      nodeType  = "テキスト";
     } else if (isShapeNode(firstItem)) {
-      // 図形ノード（長方形、楕円、パス）
-      cssText = getRectangleStyleCSS(firstItem);
-      nodeType = firstItem instanceof Rectangle ? "長方形" :
-                 firstItem instanceof Ellipse ? "楕円" : "パス";
+      jsonObj   = getShapeStyleJSON(firstItem);
+      nodeType  = firstItem instanceof Rectangle ? "長方形"
+                : firstItem instanceof Ellipse   ? "楕円" : "パス";
     } else if (firstItem instanceof Artboard || firstItem.children) {
-      // アートボードまたはグループ
       const isArtboard = firstItem instanceof Artboard;
-      nodeType = isArtboard ? "アートボード" : "グループ";
-      const result = getGroupFontInfo(firstItem, nodeType);
-      if (!result) {
+      nodeType  = isArtboard ? "アートボード" : "グループ";
+      jsonObj   = getGroupFontJSON(firstItem, nodeType);
+      if (!jsonObj) {
         showToast(`${nodeType}内にテキストがありません`, "");
         return;
       }
-      cssText = result;
     } else {
       showToast("テキストまたは図形を選択してください", "");
       return;
     }
 
-    // CSS形式に変換してクリップボードにコピー
-    clipboard.copyText(cssText);
-    showToast(`${nodeType}のスタイルをコピーしました`, cssText);
+    const jsonText = JSON.stringify(jsonObj, null, 2);
+    clipboard.copyText(jsonText);
+    showToast(`${nodeType}のスタイルをコピーしました`, jsonText);
   } catch (err) {
     showToast("エラーが発生しました", String(err));
   }
