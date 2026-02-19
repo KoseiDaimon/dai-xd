@@ -1,4 +1,4 @@
-const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient, selection } = require("scenegraph");
+const { Text, Rectangle, Ellipse, Path, Color, LinearGradient, RadialGradient, Artboard, selection } = require("scenegraph");
 const clipboard = require("clipboard");
 const viewport = require("viewport");
 const application = require("application");
@@ -11,7 +11,9 @@ function getAllTextNodes(node, textNodes = []) {
     textNodes.push(node);
   }
   if (node.children) {
-    Array.from(node.children).reverse().forEach(child => getAllTextNodes(child, textNodes));
+    const childArray = [];
+    node.children.forEach(child => childArray.push(child));
+    childArray.reverse().forEach(child => getAllTextNodes(child, textNodes));
   }
   return textNodes;
 }
@@ -736,9 +738,9 @@ function isShapeNode(node) {
 }
 
 /**
- * グループ内のすべてのテキストノードのフォント情報をCSS形式で取得
+ * グループ/アートボード内のすべてのテキストノードのフォント情報をCSS形式で取得
  */
-function getGroupFontInfo(groupNode) {
+function getGroupFontInfo(groupNode, label = "Group") {
   const textNodes = getAllTextNodes(groupNode);
 
   if (textNodes.length === 0) {
@@ -746,7 +748,7 @@ function getGroupFontInfo(groupNode) {
   }
 
   const lines = [];
-  lines.push("/* Adobe XD - Group */");
+  lines.push(`/* Adobe XD - ${label} */`);
   lines.push(`/* テキスト ${textNodes.length}個 */`);
 
   textNodes.forEach((node, index) => {
@@ -783,44 +785,49 @@ function getGroupFontInfo(groupNode) {
  * メインコマンド: スタイルをコピー
  */
 function copyFontStyle(selection) {
-  // 選択チェック
-  if (!selection || selection.items.length === 0) {
-    showToast("オブジェクトを選択してください", "");
-    return;
-  }
-
-  // 先頭の選択アイテムを取得
-  const firstItem = selection.items[0];
-
-  let cssText = "";
-  let nodeType = "";
-
-  if (firstItem instanceof Text) {
-    // テキストノード
-    cssText = getTextStyleCSS(firstItem);
-    nodeType = "テキスト";
-  } else if (isShapeNode(firstItem)) {
-    // 図形ノード（長方形、楕円、パス）
-    cssText = getRectangleStyleCSS(firstItem);
-    nodeType = firstItem instanceof Rectangle ? "長方形" :
-               firstItem instanceof Ellipse ? "楕円" : "パス";
-  } else if (firstItem.children) {
-    // グループ（またはアートボード等の子を持つノード）
-    const result = getGroupFontInfo(firstItem);
-    if (!result) {
-      showToast("グループ内にテキストがありません", "");
+  try {
+    // 選択チェック
+    if (!selection || selection.items.length === 0) {
+      showToast("オブジェクトを選択してください", "");
       return;
     }
-    cssText = result;
-    nodeType = "グループ";
-  } else {
-    showToast("テキストまたは図形を選択してください", "");
-    return;
-  }
 
-  // CSS形式に変換してクリップボードにコピー
-  clipboard.copyText(cssText);
-  showToast(`${nodeType}のスタイルをコピーしました`, cssText);
+    // 先頭の選択アイテムを取得
+    const firstItem = selection.items[0];
+
+    let cssText = "";
+    let nodeType = "";
+
+    if (firstItem instanceof Text) {
+      // テキストノード
+      cssText = getTextStyleCSS(firstItem);
+      nodeType = "テキスト";
+    } else if (isShapeNode(firstItem)) {
+      // 図形ノード（長方形、楕円、パス）
+      cssText = getRectangleStyleCSS(firstItem);
+      nodeType = firstItem instanceof Rectangle ? "長方形" :
+                 firstItem instanceof Ellipse ? "楕円" : "パス";
+    } else if (firstItem instanceof Artboard || firstItem.children) {
+      // アートボードまたはグループ
+      const isArtboard = firstItem instanceof Artboard;
+      nodeType = isArtboard ? "アートボード" : "グループ";
+      const result = getGroupFontInfo(firstItem, nodeType);
+      if (!result) {
+        showToast(`${nodeType}内にテキストがありません`, "");
+        return;
+      }
+      cssText = result;
+    } else {
+      showToast("テキストまたは図形を選択してください", "");
+      return;
+    }
+
+    // CSS形式に変換してクリップボードにコピー
+    clipboard.copyText(cssText);
+    showToast(`${nodeType}のスタイルをコピーしました`, cssText);
+  } catch (err) {
+    showToast("エラーが発生しました", String(err));
+  }
 }
 
 /**
