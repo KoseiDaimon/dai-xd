@@ -602,6 +602,17 @@ function getTextStyleJSON(textNode) {
 
     const charSpacing = textNode.charSpacing ?? 0;
     obj.letterSpacing = `${charSpacing / 1000}em`;
+
+    // 単一スタイルの色
+    if (textNode.fill) {
+      const colorCSS = fillToCSS(textNode.fill);
+      if (colorCSS) obj.color = colorCSS;
+    }
+  }
+
+  // opacity
+  if (textNode.opacity !== undefined && textNode.opacity < 1) {
+    obj.opacity = textNode.opacity;
   }
 
   // line-height
