@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(tree:*)",
+      "Bash(xargs:*)",
+      "WebSearch",
+      "WebFetch(domain:forums.creativeclouddeveloper.com)",
+      "WebFetch(domain:adobexdplatform.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(bun:*)",
+      "Bash(uv:*)",
+      "WebFetch(domain:api.github.com)",
+      "Bash(git clone:*)",
+      "Bash(git -C ~/.claude/plugins/marketplaces/thedotmack rev-parse:*)",
+      "Bash(bash)",
+      "Bash(apt-get install:*)",
+      "Bash(~/.bun/bin/bun:*)",
+      "Bash(CLAUDE_PLUGIN_ROOT=~/.claude/plugins/cache/thedotmack/claude-mem/10.3.1 PATH=\"$HOME/.bun/bin:$PATH\" bash:*)",
+      "Bash(CLAUDE_PLUGIN_ROOT=\"/root/.claude/plugins/cache/thedotmack/claude-mem/10.3.1\" PATH=\"$HOME/.bun/bin:$PATH\" node:*)",
+      "Bash(PATH=\"$HOME/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\" which node:*)",
+      "Bash(PLUGIN_ROOT=\"/root/.claude/plugins/cache/thedotmack/claude-mem/10.3.1\" PATH=\"$HOME/.bun/bin:/root/.nvm/versions/node/v22.18.0/bin:$PATH\" node:*)",
+      "Bash(export PLUGIN_ROOT=\"/root/.claude/plugins/cache/thedotmack/claude-mem/10.3.1\")",
+      "Bash(export PATH=\"$HOME/.bun/bin:/root/.nvm/versions/node/v22.18.0/bin:$PATH\")",
+      "Bash(export CLAUDE_PLUGIN_ROOT=\"$PLUGIN_ROOT\")",
+      "Bash(python3:*)",
+      "mcp__plugin_claude-mem_mcp-search__search",
+      "Bash(/tmp/highlight2.mjs:*)"
+    ]
+  }
+}
